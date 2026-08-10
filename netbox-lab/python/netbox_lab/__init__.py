@@ -6,9 +6,9 @@
 
 from typing import Any
 
-from .util import expand_ports, slugify
+from .util import Pending, expand_ports, resolve, slugify
 
-__all__ = ["expand_ports", "get_client", "load_lab", "slugify"]
+__all__ = ["Pending", "expand_ports", "get_client", "load_lab", "resolve", "slugify"]
 
 
 def __getattr__(name: str) -> Any:

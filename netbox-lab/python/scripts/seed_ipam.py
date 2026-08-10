@@ -12,9 +12,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from netbox_lab import get_client, load_lab, slugify
+from netbox_lab import Pending, get_client, load_lab, resolve, slugify
 
 DRY_RUN = False
+
+
+def find(endpoint, label: str, **lookup):
+    """Look up a prerequisite object, dry-run aware."""
+    return resolve(endpoint, label, dry_run=DRY_RUN, **lookup)
 
 
 def seed_vlans(nb, lab) -> dict[int, object]:
@@ -22,8 +27,12 @@ def seed_vlans(nb, lab) -> dict[int, object]:
     vlan_objs: dict[int, object] = {}
 
     for vlan in lab.get("vlans", []):
-        site_obj = nb.dcim.sites.get(slug=vlan["site"])
-        existing = nb.ipam.vlans.get(vid=vlan["vid"], site_id=site_obj.id)
+        site_obj = find(nb.dcim.sites, f"site {vlan['site']}", slug=vlan["site"])
+        existing = (
+            None
+            if isinstance(site_obj, Pending)
+            else nb.ipam.vlans.get(vid=vlan["vid"], site_id=site_obj.id)
+        )
 
         payload = {
             "vid": vlan["vid"],
@@ -35,6 +44,7 @@ def seed_vlans(nb, lab) -> dict[int, object]:
         if existing is None:
             if DRY_RUN:
                 print(f"  + would create VLAN {vlan['vid']} {vlan['name']}")
+                vlan_objs[vlan["vid"]] = Pending(f"VLAN {vlan['vid']}")
                 continue
             existing = nb.ipam.vlans.create(payload)
             print(f"  + created VLAN {vlan['vid']} {vlan['name']}")
@@ -68,7 +78,7 @@ def seed_prefix_roles(nb, lab) -> None:
 def seed_prefixes(nb, lab, vlan_objs) -> None:
     print("Prefixes")
     for pfx in lab.get("prefixes", []):
-        site_obj = nb.dcim.sites.get(slug=pfx["site"])
+        site_obj = find(nb.dcim.sites, f"site {pfx['site']}", slug=pfx["site"])
         payload = {
             "prefix": pfx["prefix"],
             "status": "active",

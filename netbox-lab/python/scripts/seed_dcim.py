@@ -15,9 +15,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from netbox_lab import get_client, load_lab
+from netbox_lab import Pending, get_client, load_lab, resolve
 
 DRY_RUN = False
+
+
+def find(endpoint, label: str, **lookup):
+    """Look up a prerequisite object, dry-run aware."""
+    return resolve(endpoint, label, dry_run=DRY_RUN, **lookup)
 
 
 def ensure(endpoint, lookup: dict, payload: dict, label: str):
@@ -27,7 +32,7 @@ def ensure(endpoint, lookup: dict, payload: dict, label: str):
     if existing is None:
         if DRY_RUN:
             print(f"  + would create {label}")
-            return None
+            return Pending(label)
         obj = endpoint.create(payload)
         print(f"  + created {label}")
         return obj
@@ -57,7 +62,7 @@ def seed_site(nb, lab) -> None:
 
     print("Racks")
     for rack in lab.get("racks", []):
-        site_obj = nb.dcim.sites.get(slug=rack["site"])
+        site_obj = find(nb.dcim.sites, f"site {rack['site']}", slug=rack["site"])
         ensure(
             nb.dcim.racks,
             {"name": rack["name"], "site_id": site_obj.id},
@@ -83,7 +88,11 @@ def seed_device_types(nb, lab) -> None:
 
     print("Device types")
     for dt in lab.get("device_types", []):
-        mfr_obj = nb.dcim.manufacturers.get(slug=dt["manufacturer"])
+        mfr_obj = find(
+            nb.dcim.manufacturers,
+            f"manufacturer {dt['manufacturer']}",
+            slug=dt["manufacturer"],
+        )
         dt_obj = ensure(
             nb.dcim.device_types,
             {"slug": dt["slug"]},
@@ -95,8 +104,6 @@ def seed_device_types(nb, lab) -> None:
             },
             dt["model"],
         )
-        if dt_obj is None:
-            continue
         _seed_interface_templates(nb, dt_obj, dt.get("interface_template", {}))
 
 
@@ -113,17 +120,19 @@ def _seed_interface_templates(nb, dt_obj, spec: dict) -> None:
         groups.append((up["pattern"], up["start"], up["count"], up["type"]))
 
     for pattern, start, count, iface_type in groups:
-        for n in range(start, start + count):
-            name = pattern.format(n=n)
-            if nb.dcim.interface_templates.get(devicetype_id=dt_obj.id, name=name):
-                continue
-            if DRY_RUN:
-                print(f"    + would create template {dt_obj.slug}:{name}")
-                continue
-            nb.dcim.interface_templates.create(
-                {"device_type": dt_obj.id, "name": name, "type": iface_type}
-            )
-        print(f"    interfaces {pattern.format(n=start)}.. ({count} x {iface_type})")
+        if not (DRY_RUN and isinstance(dt_obj, Pending)):
+            for n in range(start, start + count):
+                name = pattern.format(n=n)
+                if nb.dcim.interface_templates.get(devicetype_id=dt_obj.id, name=name):
+                    continue
+                if DRY_RUN:
+                    print(f"    + would create template {dt_obj.slug}:{name}")
+                    continue
+                nb.dcim.interface_templates.create(
+                    {"device_type": dt_obj.id, "name": name, "type": iface_type}
+                )
+        first, last = pattern.format(n=start), pattern.format(n=start + count - 1)
+        print(f"    interfaces {first}-{last} ({count} x {iface_type})")
 
 
 def seed_roles(nb, lab) -> None:
@@ -140,11 +149,20 @@ def seed_roles(nb, lab) -> None:
 def seed_devices(nb, lab) -> None:
     print("Devices")
     for dev in lab.get("devices", []):
-        site_obj = nb.dcim.sites.get(slug=dev["site"])
-        dt_obj = nb.dcim.device_types.get(slug=dev["device_type"])
-        role_obj = nb.dcim.device_roles.get(slug=dev["role"])
+        site_obj = find(nb.dcim.sites, f"site {dev['site']}", slug=dev["site"])
+        dt_obj = find(
+            nb.dcim.device_types,
+            f"device type {dev['device_type']}",
+            slug=dev["device_type"],
+        )
+        role_obj = find(nb.dcim.device_roles, f"role {dev['role']}", slug=dev["role"])
         rack_obj = (
-            nb.dcim.racks.get(name=dev["rack"], site_id=site_obj.id)
+            find(
+                nb.dcim.racks,
+                f"rack {dev['rack']}",
+                name=dev["rack"],
+                site_id=site_obj.id,
+            )
             if dev.get("rack")
             else None
         )
@@ -164,7 +182,7 @@ def seed_devices(nb, lab) -> None:
             }
 
         device = ensure(nb.dcim.devices, {"name": dev["name"]}, payload, dev["name"])
-        if device and dev.get("mgmt_ip"):
+        if dev.get("mgmt_ip"):
             _assign_mgmt_ip(nb, device, dev["mgmt_ip"])
 
 
@@ -211,14 +229,23 @@ def _assign_mgmt_ip(nb, device, cidr: str) -> None:
 def seed_cables(nb, lab) -> None:
     print("Cables")
     for cable in lab.get("cables", []):
-        a_dev = nb.dcim.devices.get(name=cable["a"]["device"])
-        b_dev = nb.dcim.devices.get(name=cable["b"]["device"])
-        a_if = nb.dcim.interfaces.get(device_id=a_dev.id, name=cable["a"]["interface"])
-        b_if = nb.dcim.interfaces.get(device_id=b_dev.id, name=cable["b"]["interface"])
+        ends = []
+        for side in ("a", "b"):
+            dev_name = cable[side]["device"]
+            if_name = cable[side]["interface"]
+            dev = find(nb.dcim.devices, f"device {dev_name}", name=dev_name)
+            iface = find(
+                nb.dcim.interfaces,
+                f"{dev_name}:{if_name}",
+                device_id=dev.id,
+                name=if_name,
+            )
+            if isinstance(iface, Pending):
+                iface.name = if_name
+            ends.append((dev_name, if_name, iface))
 
-        label = (
-            f"{a_dev.name}:{a_if.name} <-> {b_dev.name}:{b_if.name}"
-        )
+        (a_name, a_if_name, a_if), (b_name, b_if_name, b_if) = ends
+        label = f"{a_name}:{a_if_name} <-> {b_name}:{b_if_name}"
 
         if a_if.cable is not None:
             print(f"  = exists  {label}")

@@ -11,6 +11,45 @@ def slugify(value: str) -> str:
     return slug.strip("-")
 
 
+class Pending:
+    """Stand-in for an object that a dry run would have created.
+
+    During a dry run nothing is written, so later lookups for objects the
+    run "created" come back empty and dependent code explodes on `.id`.
+    A Pending answers any attribute access instead, letting the rest of a
+    seed script walk the whole dependency chain and report what it would do.
+    """
+
+    id = 0
+
+    def __init__(self, label: str) -> None:
+        self.name = label
+        self.slug = label
+
+    def __getattr__(self, item: str):  # only called for attributes not set above
+        return None
+
+    def __repr__(self) -> str:
+        return f"<Pending {self.name}>"
+
+
+def resolve(endpoint, label: str, dry_run: bool = False, **lookup):
+    """Fetch an object that an earlier step should have created.
+
+    Returns the object, a Pending placeholder during a dry run, or exits with
+    a message naming what is missing — which beats an AttributeError on None.
+    """
+    obj = endpoint.get(**lookup)
+    if obj is not None:
+        return obj
+    if dry_run:
+        return Pending(label)
+    raise SystemExit(
+        f"Could not find {label} in NetBox (looked up {lookup}). "
+        "Run the earlier seed steps first."
+    )
+
+
 def expand_ports(spec: str) -> list[str]:
     """Expand an interface spec into a list of interface names.
 

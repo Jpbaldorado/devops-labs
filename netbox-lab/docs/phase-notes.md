@@ -8,12 +8,30 @@ Working log. Write down what broke and why — this is the part that turns a lab
 
 Key idea: device *types* carry interface *templates*. Create the template once, and every device of that type is born with its ports. That's why `seed_dcim.py` builds templates before devices.
 
-- [ ] Stack running, superuser created
-- [ ] `seed_dcim.py --dry-run` clean
+- [x] Stack running, superuser created
+- [x] `seed_dcim.py --dry-run` clean
 - [ ] Devices visible in the rack elevation
 - [ ] Cables show as connected
 
 Notes:
+
+**API tokens changed in NetBox 4.6.** Seeding `SUPERUSER_API_TOKEN` through the
+compose environment no longer works — tokens are stored hashed, so the value
+never becomes a usable credential and the API answers `403 Invalid v1 token`.
+That message is misleading: it means "no token matches", not "wrong format".
+Tokens now have to be created in the UI. There are two kinds, and it matters
+which you pick: v1 (40 hex chars, `Authorization: Token`) and v2
+(`<id>.<secret>`, `Authorization: Bearer`). pynetbox only speaks v1 today.
+v1 is deprecated and disappears in NetBox 5.0, so this is a temporary answer.
+
+**Dry runs need placeholder objects.** The first `--dry-run` crashed with
+`AttributeError: 'NoneType' object has no attribute 'id'`. Obvious in
+hindsight: a dry run creates nothing, so the rack lookup for the site the run
+"just created" returns None. The fix is a `Pending` placeholder returned by
+`resolve()` — it answers any attribute with None and carries `id = 0`, so the
+script can walk the entire dependency chain and print the full plan instead of
+dying at the first link. Worth remembering as a general shape: dry-run modes
+have to model the world *after* the run, not the world as it is.
 
 ## Phase 2 — IPAM
 

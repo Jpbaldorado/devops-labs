@@ -38,7 +38,14 @@ NetBox is at <http://localhost:8000>.
 
 ## 2. API token
 
-Log in, then **Admin → API Tokens → Add**. Or use `SUPERUSER_API_TOKEN` from `.env`, which is created automatically on first boot.
+Log in, then click **admin** (top right) → **API Tokens** → **+ Add a token**.
+
+Two things matter here:
+
+- **Do not try to seed the token through the compose environment.** NetBox 4.6 stores tokens hashed, so a `SUPERUSER_API_TOKEN` set in `.env` never becomes a usable credential. The API returns `403 Invalid v1 token`, which reads like a format problem but really means "no such token".
+- **Create a legacy/v1 token, not a v2 token.** v1 tokens are 40 hex characters and are sent as `Authorization: Token <token>`. v2 tokens look like `<id>.<secret>` and use `Authorization: Bearer`. pynetbox does not handle v2 yet ([pynetbox #756](https://github.com/netbox-community/pynetbox/issues/756)), so a v2 token fails against these scripts. v1 tokens are deprecated in 4.6 and slated for removal in 5.0 — revisit this when pynetbox catches up.
+
+Paste the token into `python/.env` as `NETBOX_TOKEN`.
 
 ## 3. Python environment
 
