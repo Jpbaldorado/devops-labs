@@ -24,6 +24,21 @@ which you pick: v1 (40 hex chars, `Authorization: Token`) and v2
 (`<id>.<secret>`, `Authorization: Bearer`). pynetbox only speaks v1 today.
 v1 is deprecated and disappears in NetBox 5.0, so this is a temporary answer.
 
+**NetBox ignores filter parameters it does not recognise.** The worst bug of
+the phase, because it failed silently in the direction of doing too much. A
+24-port access switch showed up in the UI with 25GbE ports at 1/1/29-1/1/48 —
+the core switch's ports. Cause: `interface_templates.filter(devicetype_id=...)`
+was not filtering at all, so every device got stamped with every template in
+the database. NetBox drops unknown query params rather than returning 400, so
+there is no error to notice; you only find out when the data looks wrong.
+
+The lesson generalises well beyond NetBox: **a filter you have not verified is
+a filter you do not have.** `templates_for()` now checks that everything
+returned actually belongs to the device type asked for, filters client-side if
+not, and says so loudly. Also added `--prune` to remove interfaces a device
+type does not define — it refuses to delete anything cabled or addressed,
+because an unexpected interface that is *in use* is a question for a human.
+
 **Interface templates only apply at device creation.** Cabling failed with
 "could not find core-sw-01:1/1/1" even though the device type clearly defined
 24 ports. NetBox instantiates interfaces from device-type templates *when the

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from netbox_lab import Pending, get_client, load_lab, resolve
 
 DRY_RUN = False
+PRUNE = False
 
 
 def find(endpoint, label: str, **lookup):
@@ -121,6 +122,27 @@ def seed_device_types(nb, lab) -> None:
         _seed_interface_templates(nb, dt_obj, dt.get("interface_template", {}))
 
 
+def templates_for(nb, dt_obj) -> list:
+    """Return the interface templates belonging to one device type.
+
+    NetBox ignores query parameters it does not recognise rather than
+    rejecting them, so a filter name that drifted between versions returns
+    *every* template instead of none. That failure is silent right up until
+    devices sprout ports belonging to other models. Verify what came back
+    instead of trusting the filter.
+    """
+    returned = list(nb.dcim.interface_templates.filter(devicetype_id=dt_obj.id))
+    mine = [t for t in returned if _comparable(t.device_type) == dt_obj.id]
+
+    if len(mine) != len(returned):
+        print(
+            f"    ! NetBox ignored the interface-template filter "
+            f"({len(returned)} returned, {len(mine)} belong to {dt_obj.slug}) "
+            "— filtering client-side"
+        )
+    return mine
+
+
 def _seed_interface_templates(nb, dt_obj, spec: dict) -> None:
     """Create interface templates on a device type so devices get ports."""
     if not spec:
@@ -133,11 +155,14 @@ def _seed_interface_templates(nb, dt_obj, spec: dict) -> None:
         up = spec["uplinks"]
         groups.append((up["pattern"], up["start"], up["count"], up["type"]))
 
+    pending_type = DRY_RUN and isinstance(dt_obj, Pending)
+    have = set() if pending_type else {t.name for t in templates_for(nb, dt_obj)}
+
     for pattern, start, count, iface_type in groups:
-        if not (DRY_RUN and isinstance(dt_obj, Pending)):
+        if not pending_type:
             for n in range(start, start + count):
                 name = pattern.format(n=n)
-                if nb.dcim.interface_templates.get(devicetype_id=dt_obj.id, name=name):
+                if name in have:
                     continue
                 if DRY_RUN:
                     print(f"    + would create template {dt_obj.slug}:{name}")
@@ -197,6 +222,8 @@ def seed_devices(nb, lab) -> None:
 
         device = ensure(nb.dcim.devices, {"name": dev["name"]}, payload, dev["name"])
         _sync_interfaces(nb, device, dt_obj)
+        if PRUNE:
+            _prune_interfaces(nb, device, dt_obj)
         if dev.get("mgmt_ip"):
             _assign_mgmt_ip(nb, device, dev["mgmt_ip"])
 
@@ -214,8 +241,7 @@ def _sync_interfaces(nb, device, dt_obj) -> None:
         return
 
     have = {i.name for i in nb.dcim.interfaces.filter(device_id=device.id)}
-    templates = list(nb.dcim.interface_templates.filter(devicetype_id=dt_obj.id))
-    missing = [t for t in templates if t.name not in have]
+    missing = [t for t in templates_for(nb, dt_obj) if t.name not in have]
 
     if not missing:
         return
@@ -232,6 +258,37 @@ def _sync_interfaces(nb, device, dt_obj) -> None:
             }
         )
     print(f"    + added {len(missing)} interfaces from templates")
+
+
+def _prune_interfaces(nb, device, dt_obj) -> None:
+    """Remove interfaces the device type does not define.
+
+    Only runs with --prune. Refuses to delete anything that is cabled or
+    carries an IP: an unexpected interface that is in use is a modelling
+    question for a human, not something a seed script should silently bin.
+    """
+    if isinstance(device, Pending) or isinstance(dt_obj, Pending):
+        return
+
+    wanted = {t.name for t in templates_for(nb, dt_obj)}
+    removed = 0
+
+    for iface in nb.dcim.interfaces.filter(device_id=device.id):
+        if iface.mgmt_only or iface.name in wanted:
+            continue
+        if iface.cable or getattr(iface, "count_ipaddresses", 0):
+            print(f"    ! {iface.name} is not in {dt_obj.slug} but is in use — kept")
+            continue
+        if DRY_RUN:
+            print(f"    - would delete {iface.name}")
+            removed += 1
+            continue
+        iface.delete()
+        removed += 1
+
+    if removed:
+        verb = "would remove" if DRY_RUN else "removed"
+        print(f"    - {verb} {removed} interfaces not defined by {dt_obj.slug}")
 
 
 def _assign_mgmt_ip(nb, device, cidr: str) -> None:
@@ -324,13 +381,20 @@ def seed_cables(nb, lab) -> None:
 
 
 def main() -> None:
-    global DRY_RUN
+    global DRY_RUN, PRUNE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="show, don't write")
     parser.add_argument("--lab", help="path to lab YAML")
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="delete device interfaces the device type does not define "
+        "(skips anything cabled or addressed)",
+    )
     args = parser.parse_args()
 
     DRY_RUN = args.dry_run
+    PRUNE = args.prune
     if DRY_RUN:
         print("DRY RUN — nothing will be written\n")
 
