@@ -1,0 +1,13 @@
+line-length = 100
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "RUF"]
+# EXE002 fires spuriously on Windows/NTFS checkouts where every file looks
+# executable. E402 is intentional in scripts/ (sys.path shim before imports)
+# and is silenced there with noqa.
+ignore = ["EXE002"]
+
+[lint.per-file-ignores]
+"python/scripts/*.py" = ["E402"]
+"python/tests/*.py" = ["E402"]

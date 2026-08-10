@@ -1,0 +1,162 @@
+---
+# The lab, declared. Edit this file, re-run the seed scripts.
+# Every object below maps to a NetBox model.
+
+site:
+  name: HQ Lab
+  slug: hq-lab
+  status: active
+  region: Manila
+
+racks:
+  - name: RACK-01
+    site: hq-lab
+    u_height: 42
+    width: 19
+
+manufacturers:
+  - name: Aruba
+    slug: aruba
+
+device_types:
+  - model: Aruba CX 6300M 24-port
+    slug: aruba-cx-6300m-24
+    manufacturer: aruba
+    u_height: 1
+    interface_template:
+      pattern: "1/1/{n}"
+      count: 24
+      type: 1000base-t
+      uplinks:
+        pattern: "1/1/{n}"
+        start: 25
+        count: 4
+        type: 10gbase-x-sfpp
+  - model: Aruba CX 8325 48-port
+    slug: aruba-cx-8325-48
+    manufacturer: aruba
+    u_height: 1
+    interface_template:
+      pattern: "1/1/{n}"
+      count: 48
+      type: 25gbase-x-sfp28
+
+device_roles:
+  - name: Core Switch
+    slug: core-switch
+    color: "2196f3"
+  - name: Access Switch
+    slug: access-switch
+    color: "4caf50"
+
+devices:
+  - name: core-sw-01
+    device_type: aruba-cx-8325-48
+    role: core-switch
+    site: hq-lab
+    rack: RACK-01
+    position: 40
+    face: front
+    status: active
+    mgmt_ip: 10.10.0.11/24
+
+  - name: acc-sw-01
+    device_type: aruba-cx-6300m-24
+    role: access-switch
+    site: hq-lab
+    rack: RACK-01
+    position: 20
+    face: front
+    status: active
+    mgmt_ip: 10.10.0.21/24
+
+  - name: acc-sw-02
+    device_type: aruba-cx-6300m-24
+    role: access-switch
+    site: hq-lab
+    rack: RACK-01
+    position: 19
+    face: front
+    status: active
+    mgmt_ip: 10.10.0.22/24
+
+# Phase 1 — cables. Access uplinks into the core.
+cables:
+  - a: {device: acc-sw-01, interface: "1/1/25"}
+    b: {device: core-sw-01, interface: "1/1/1"}
+    type: smf-os2
+    status: connected
+  - a: {device: acc-sw-02, interface: "1/1/25"}
+    b: {device: core-sw-01, interface: "1/1/2"}
+    type: smf-os2
+    status: connected
+
+# Phase 2 — IPAM.
+prefixes:
+  - prefix: 10.10.0.0/24
+    site: hq-lab
+    role: management
+    description: Switch management
+    vlan: 10
+  - prefix: 10.10.10.0/24
+    site: hq-lab
+    role: user-data
+    description: Staff data
+    vlan: 20
+  - prefix: 10.10.20.0/24
+    site: hq-lab
+    role: voice
+    description: Voice
+    vlan: 30
+  - prefix: 10.10.30.0/24
+    site: hq-lab
+    role: guest
+    description: Guest wireless
+    vlan: 40
+
+vlans:
+  - vid: 10
+    name: MGMT
+    site: hq-lab
+    status: active
+  - vid: 20
+    name: DATA
+    site: hq-lab
+    status: active
+  - vid: 30
+    name: VOICE
+    site: hq-lab
+    status: active
+  - vid: 40
+    name: GUEST
+    site: hq-lab
+    status: active
+
+# Phase 3 — interface roles. Ranges are inclusive.
+interface_assignments:
+  - device: acc-sw-01
+    ports: "1/1/1-1/1/12"
+    mode: access
+    untagged_vlan: 20
+  - device: acc-sw-01
+    ports: "1/1/13-1/1/20"
+    mode: tagged
+    untagged_vlan: 20
+    tagged_vlans: [30]
+    description: Desk phones with PC passthrough
+  - device: acc-sw-01
+    ports: "1/1/25"
+    mode: tagged
+    untagged_vlan: 10
+    tagged_vlans: [20, 30, 40]
+    description: Uplink to core
+  - device: acc-sw-02
+    ports: "1/1/1-1/1/24"
+    mode: access
+    untagged_vlan: 40
+  - device: acc-sw-02
+    ports: "1/1/25"
+    mode: tagged
+    untagged_vlan: 10
+    tagged_vlans: [20, 30, 40]
+    description: Uplink to core

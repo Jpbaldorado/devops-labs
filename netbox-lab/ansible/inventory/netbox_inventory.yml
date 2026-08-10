@@ -1,0 +1,28 @@
+---
+# NetBox dynamic inventory.
+# Requires: ansible-galaxy collection install netbox.netbox
+# Export NETBOX_API and NETBOX_TOKEN before running, or set api_endpoint/token here.
+
+plugin: netbox.netbox.nb_inventory
+api_endpoint: "{{ lookup('env', 'NETBOX_URL') | default('http://localhost:8000', true) }}"
+token: "{{ lookup('env', 'NETBOX_TOKEN') }}"
+validate_certs: false
+
+config_context: false
+interfaces: true
+
+group_by:
+  - device_roles
+  - sites
+  - manufacturers
+
+query_filters:
+  - status: active
+
+device_query_filters:
+  - has_primary_ip: true
+
+compose:
+  ansible_host: primary_ip4
+  ansible_network_os: "'arubanetworks.aoscx.aoscx'"
+  ansible_connection: "'arubanetworks.aoscx.aoscx'"

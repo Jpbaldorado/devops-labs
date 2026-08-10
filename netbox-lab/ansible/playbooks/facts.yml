@@ -1,0 +1,23 @@
+---
+# Smoke test: can Ansible reach the switches NetBox says exist?
+- name: Gather AOS-CX facts
+  hosts: access_switch:core_switch
+  gather_facts: false
+  collections:
+    - arubanetworks.aoscx
+
+  tasks:
+    - name: Retrieve device facts
+      arubanetworks.aoscx.aoscx_facts:
+        gather_subset:
+          - host_name
+          - platform_name
+          - software_version
+      register: device_facts
+
+    - name: Show what came back
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }} —
+          {{ device_facts.ansible_facts.ansible_net_platform_name | default('unknown') }}
+          running {{ device_facts.ansible_facts.ansible_net_software_version | default('unknown') }}

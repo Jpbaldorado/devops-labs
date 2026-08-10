@@ -1,0 +1,12 @@
+---
+# Credentials come from the environment or Ansible Vault — never hardcode here.
+ansible_user: "{{ lookup('env', 'ARUBA_USER') | default('admin', true) }}"
+ansible_password: "{{ lookup('env', 'ARUBA_PASSWORD') }}"
+
+ansible_httpapi_validate_certs: false
+ansible_httpapi_use_ssl: true
+ansible_aoscx_validate_certs: false
+ansible_aoscx_use_proxy: false
+
+# Where render_configs.py drops generated configs.
+config_build_dir: "{{ playbook_dir }}/../../build"

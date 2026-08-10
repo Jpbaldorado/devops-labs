@@ -1,0 +1,5 @@
+pynetbox>=7.3
+PyYAML>=6.0
+Jinja2>=3.1
+python-dotenv>=1.0
+rich>=13.7

@@ -1,0 +1,52 @@
+{#-
+  Aruba CX (AOS-CX) switch configuration.
+  Rendered from NetBox by python/scripts/render_configs.py.
+  Do not edit generated output — change NetBox or this template.
+-#}
+! ------------------------------------------------------------------
+! {{ hostname }}  ({{ model }})
+! Site: {{ site }}   Role: {{ role }}
+! GENERATED FROM NETBOX — DO NOT EDIT BY HAND
+! ------------------------------------------------------------------
+hostname {{ hostname }}
+!
+{% for vlan in vlans %}
+vlan {{ vlan.vid }}
+    name {{ vlan.name }}
+{% endfor %}
+!
+{% if mgmt_address %}
+interface mgmt
+    no shutdown
+    ip static {{ mgmt_address }}/{{ mgmt_prefixlen }}
+!
+{% endif %}
+{% for iface in interfaces %}
+interface {{ iface.name }}
+{% if iface.description %}
+    description {{ iface.description }}
+{% endif %}
+{% if iface.enabled %}
+    no shutdown
+{% else %}
+    shutdown
+{% endif %}
+{% if iface.mode == 'Access' or iface.mode == 'access' %}
+    no routing
+    vlan access {{ iface.untagged_vlan }}
+{% elif iface.mode in ['Tagged', 'tagged', 'Tagged (All)', 'tagged-all'] %}
+    no routing
+{% if iface.untagged_vlan %}
+    vlan trunk native {{ iface.untagged_vlan }}
+{% endif %}
+{% if iface.tagged_vlans %}
+    vlan trunk allowed {{ iface.tagged_vlans | join(',') }}
+{% else %}
+    vlan trunk allowed all
+{% endif %}
+{% else %}
+    no routing
+{% endif %}
+!
+{% endfor %}
+end

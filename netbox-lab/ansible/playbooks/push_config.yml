@@ -1,0 +1,61 @@
+---
+# Phase 6 — push NetBox-derived configuration to Aruba CX switches.
+#
+#   Dry run (default):  ansible-playbook playbooks/push_config.yml
+#   Actually apply:     ansible-playbook playbooks/push_config.yml -e apply=true
+#
+# Run python/scripts/render_configs.py first so build/ is populated.
+
+- name: Push generated configs to Aruba CX
+  hosts: access_switch:core_switch
+  gather_facts: false
+  collections:
+    - arubanetworks.aoscx
+
+  vars:
+    apply: false
+
+  tasks:
+    - name: Locate the generated config for this device
+      ansible.builtin.set_fact:
+        config_file: "{{ config_build_dir }}/{{ inventory_hostname }}.cfg"
+
+    - name: Fail early if the config has not been rendered
+      ansible.builtin.stat:
+        path: "{{ config_file }}"
+      register: cfg
+      delegate_to: localhost
+
+    - name: Abort when config is missing
+      ansible.builtin.fail:
+        msg: >-
+          {{ config_file }} not found.
+          Run: python python/scripts/render_configs.py --output build/
+      when: not cfg.stat.exists
+
+    - name: Show the config that would be applied
+      ansible.builtin.debug:
+        msg: "{{ lookup('file', config_file).split('\n') }}"
+      when: not apply
+
+    - name: Back up the running configuration
+      arubanetworks.aoscx.aoscx_backup_config:
+        config_name: running-config
+        output_file: "{{ config_build_dir }}/backups/{{ inventory_hostname }}-{{ ansible_date_time.iso8601_basic_short | default('pre') }}.cfg"
+      when: apply
+
+    - name: Upload and apply the generated configuration
+      arubanetworks.aoscx.aoscx_upload_config:
+        config_name: running-config
+        config_file: "{{ config_file }}"
+        vrf: mgmt
+      when: apply
+      notify: Save configuration
+
+  handlers:
+    - name: Save configuration
+      arubanetworks.aoscx.aoscx_backup_config:
+        config_name: running-config
+        remote_output_file_tftp_path: null
+      listen: Save configuration
+      ignore_errors: true

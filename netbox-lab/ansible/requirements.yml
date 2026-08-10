@@ -1,0 +1,5 @@
+---
+collections:
+  - name: netbox.netbox
+  - name: arubanetworks.aoscx
+  - name: ansible.netcommon
