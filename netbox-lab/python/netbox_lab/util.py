@@ -11,6 +11,21 @@ def slugify(value: str) -> str:
     return slug.strip("-")
 
 
+def natural_key(name: str) -> tuple:
+    """Sort key that orders 1/1/2 before 1/1/10.
+
+    Interface names sort lexicographically by default, which interleaves
+    1/1/1, 1/1/10, 1/1/11 ... 1/1/2. Harmless to a switch, but it makes a
+    diff between two generated configs unreadable, and diffs are the whole
+    point once configs are being pushed. Split digit runs and compare those
+    numerically.
+    """
+    return tuple(
+        int(part) if part.isdigit() else part
+        for part in re.split(r"(\d+)", name)
+    )
+
+
 class Pending:
     """Stand-in for an object that a dry run would have created.
 

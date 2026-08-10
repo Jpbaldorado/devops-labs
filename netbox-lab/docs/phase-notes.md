@@ -104,11 +104,28 @@ Notes:
 
 Use `StrictUndefined`. A silently-empty variable in a network config is worse than a crash.
 
-- [ ] Configs render for all three switches
-- [ ] Trunk and access stanzas look right
+- [x] Configs render for all three switches
+- [x] Trunk and access stanzas look right
 - [ ] Diff two renders after changing `lab.yml` — only the intended lines move
 
 Notes:
+
+**Sort interface names naturally, not lexicographically.** First render came
+out 1/1/1, 1/1/10, 1/1/11 … 1/1/2, 1/1/20. A switch would not care, but the
+whole value of generated configs is being able to diff them — before and after
+a change, or against what is actually running. Interleaved ports make that
+diff unreadable, which quietly destroys the reason for generating configs in
+the first place. `natural_key()` splits digit runs and compares them as
+numbers.
+
+Rendering also turned out to be the best end-to-end test of Phases 1-3: wrong
+VLANs, missing interfaces, and the leaked device-type ports would all have
+shown up here as wrong config text. Worth running after any data change.
+
+**Open question:** unused ports currently render as `no routing` with no VLAN.
+Real deployments usually shut unused ports. Decide whether the lab should
+model that (probably yes — it is a security posture question, and modelling it
+in `lab.yml` is more interesting than leaving ports undefined).
 
 ## Phase 6 — Ansible
 

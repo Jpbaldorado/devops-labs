@@ -15,7 +15,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from netbox_lab import get_client
+from netbox_lab import get_client, natural_key
 from netbox_lab.client import REPO_ROOT
 
 TEMPLATE_DIR = REPO_ROOT / "templates" / "aruba_cx"
@@ -53,7 +53,7 @@ def build_context(nb, device) -> dict:
         "mgmt_address": mgmt_ip[0],
         "mgmt_prefixlen": mgmt_ip[1] if len(mgmt_ip) > 1 else "",
         "vlans": vlans,
-        "interfaces": sorted(interfaces, key=lambda i: i["name"]),
+        "interfaces": sorted(interfaces, key=lambda i: natural_key(i["name"])),
     }
 
 
