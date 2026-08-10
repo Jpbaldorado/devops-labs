@@ -6,7 +6,14 @@
 
 from typing import Any
 
-from .util import Pending, expand_ports, natural_key, resolve, slugify
+from .util import (
+    Pending,
+    expand_ports,
+    natural_key,
+    resolve,
+    slugify,
+    srl_interface,
+)
 
 __all__ = [
     "Pending",
@@ -16,6 +23,7 @@ __all__ = [
     "natural_key",
     "resolve",
     "slugify",
+    "srl_interface",
 ]
 
 

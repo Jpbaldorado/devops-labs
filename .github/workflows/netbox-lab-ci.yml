@@ -37,7 +37,7 @@ jobs:
         run: ruff check python/
 
       - name: Lint YAML
-        run: yamllint -c .yamllint data/ ansible/ deploy/
+        run: yamllint -c .yamllint data/ ansible/ deploy/ containerlab/
 
       - name: Validate lab file parses
         run: python -c "import yaml; yaml.safe_load(open('data/lab.yml')); print('lab.yml OK')"

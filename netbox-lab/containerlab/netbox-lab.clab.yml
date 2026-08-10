@@ -1,0 +1,48 @@
+---
+# Virtual stand-in for the switches described in ../data/lab.yml.
+#
+# Node names, management addresses, and cabling are deliberately identical to
+# what NetBox holds, so the NetBox dynamic inventory can drive these nodes with
+# no translation layer. If you change data/lab.yml, change this too — the test
+# in python/tests/test_topology.py fails when the two drift apart.
+#
+# SR Linux is a stand-in for Aruba CX: freely pullable, no registration, and
+# light enough to run three nodes alongside the NetBox stack. Swapping to the
+# real thing means changing `kind` and `image` here, nothing else.
+
+name: netbox-lab
+
+mgmt:
+  network: netbox-lab-mgmt
+  ipv4-subnet: 10.10.0.0/24
+
+topology:
+  kinds:
+    nokia_srlinux:
+      image: ghcr.io/nokia/srlinux:latest
+      type: ixrd3
+
+  nodes:
+    core-sw-01:
+      kind: nokia_srlinux
+      mgmt-ipv4: 10.10.0.11
+      labels:
+        netbox-role: core-switch
+
+    acc-sw-01:
+      kind: nokia_srlinux
+      mgmt-ipv4: 10.10.0.21
+      labels:
+        netbox-role: access-switch
+
+    acc-sw-02:
+      kind: nokia_srlinux
+      mgmt-ipv4: 10.10.0.22
+      labels:
+        netbox-role: access-switch
+
+  # Mirrors the `cables:` block in data/lab.yml.
+  # Aruba 1/1/25 becomes SR Linux e1-25 — see netbox_lab.util.srl_interface.
+  links:
+    - endpoints: ["acc-sw-01:e1-25", "core-sw-01:e1-1"]
+    - endpoints: ["acc-sw-02:e1-25", "core-sw-01:e1-2"]

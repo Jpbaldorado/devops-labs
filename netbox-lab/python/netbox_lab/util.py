@@ -11,6 +11,25 @@ def slugify(value: str) -> str:
     return slug.strip("-")
 
 
+def srl_interface(name: str) -> str:
+    """Translate an Aruba CX interface name into containerlab's SR Linux form.
+
+    The lab is modelled on Aruba hardware (1/1/25 = slot/module/port) but is
+    simulated with SR Linux, which names ports ethernet-1/25 and which
+    containerlab abbreviates to e1-25. Keeping the translation in one tested
+    function means the topology file and NetBox cannot silently disagree
+    about which ports are cabled together.
+
+        >>> srl_interface("1/1/25")
+        'e1-25'
+    """
+    parts = name.split("/")
+    if len(parts) != 3:
+        raise ValueError(f"Expected an Aruba slot/module/port name, got {name!r}")
+    _slot, module, port = parts
+    return f"e{module}-{port}"
+
+
 def natural_key(name: str) -> tuple:
     """Sort key that orders 1/1/2 before 1/1/10.
 

@@ -13,13 +13,14 @@ Part of [devops-labs](../README.md).
 | 3 | Interface & VLAN assignments — access, trunk, native, tagged | `python/scripts/assign_vlans.py` | in progress |
 | 4 | Python + NetBox API — auth, retrieval, reports | `python/netbox_lab/` | in progress |
 | 5 | Jinja2 — generate Aruba CX configs | `templates/aruba_cx/` | in progress |
-| 6 | Ansible — push configs to switches | `ansible/` | skeleton |
+| 6 | Ansible — push configs to switches | `ansible/`, `containerlab/` | in progress |
 | 7 | Docker + GitHub + CI/CD | `deploy/`, `../.github/workflows/` | in progress |
 
 ## Layout
 
 ```
 deploy/                 NetBox stack (Docker Compose)
+containerlab/           virtual switches matching what NetBox says exists
 python/
   netbox_lab/           reusable client + helpers
   scripts/              runnable seed / report / render scripts
