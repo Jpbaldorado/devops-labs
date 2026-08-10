@@ -24,6 +24,22 @@ which you pick: v1 (40 hex chars, `Authorization: Token`) and v2
 (`<id>.<secret>`, `Authorization: Bearer`). pynetbox only speaks v1 today.
 v1 is deprecated and disappears in NetBox 5.0, so this is a temporary answer.
 
+**Interface templates only apply at device creation.** Cabling failed with
+"could not find core-sw-01:1/1/1" even though the device type clearly defined
+24 ports. NetBox instantiates interfaces from device-type templates *when the
+device record is created*. Add templates to a type later and existing devices
+keep the port list they were born with — silently. Creation order in a seed
+script is therefore load-bearing, which is fragile. `_sync_interfaces()` now
+reconciles each device against its type's templates on every run instead, so
+the script no longer depends on having gotten the order right the first time.
+
+**Comparing NetBox objects to a payload needs normalising.** Every object
+reported `~ updated` on every run. pynetbox returns related objects as records
+and choice fields as records too, so `existing.site != payload["site"]` was
+comparing a record against an integer ID and always disagreeing — meaning a
+pointless PATCH per object per run. `_comparable()` reduces records to `.id`
+or `.value` first. Idempotent now means idempotent, not "converges anyway".
+
 **Dry runs need placeholder objects.** The first `--dry-run` crashed with
 `AttributeError: 'NoneType' object has no attribute 'id'`. Obvious in
 hindsight: a dry run creates nothing, so the rack lookup for the site the run

@@ -25,6 +25,20 @@ def find(endpoint, label: str, **lookup):
     return resolve(endpoint, label, dry_run=DRY_RUN, **lookup)
 
 
+def _comparable(value):
+    """Reduce a pynetbox attribute to something comparable with a payload value.
+
+    Related objects come back as records (compare by id); choice fields come
+    back as records too (compare by value). Without this every field looks
+    changed on every run and we PATCH objects that are already correct.
+    """
+    if hasattr(value, "id"):
+        return value.id
+    if hasattr(value, "value"):
+        return value.value
+    return value
+
+
 def ensure(endpoint, lookup: dict, payload: dict, label: str):
     """Get-or-create-or-update a NetBox object. Returns the object."""
     existing = endpoint.get(**lookup)
@@ -40,7 +54,7 @@ def ensure(endpoint, lookup: dict, payload: dict, label: str):
     changed = {
         k: v
         for k, v in payload.items()
-        if k not in {"slug"} and getattr(existing, k, None) != v
+        if k not in {"slug"} and _comparable(getattr(existing, k, None)) != v
     }
     if changed and not DRY_RUN:
         existing.update(changed)
@@ -182,14 +196,54 @@ def seed_devices(nb, lab) -> None:
             }
 
         device = ensure(nb.dcim.devices, {"name": dev["name"]}, payload, dev["name"])
+        _sync_interfaces(nb, device, dt_obj)
         if dev.get("mgmt_ip"):
             _assign_mgmt_ip(nb, device, dev["mgmt_ip"])
+
+
+def _sync_interfaces(nb, device, dt_obj) -> None:
+    """Add any interfaces the device type defines but the device is missing.
+
+    NetBox instantiates interfaces from device-type templates *when the device
+    is created*. Templates added to the type afterwards do not propagate to
+    devices that already exist — they keep whatever port list they were born
+    with. Nothing warns you; you just find a device with no interfaces and
+    cabling fails. So reconcile explicitly rather than trusting creation order.
+    """
+    if isinstance(device, Pending) or isinstance(dt_obj, Pending):
+        return
+
+    have = {i.name for i in nb.dcim.interfaces.filter(device_id=device.id)}
+    templates = list(nb.dcim.interface_templates.filter(devicetype_id=dt_obj.id))
+    missing = [t for t in templates if t.name not in have]
+
+    if not missing:
+        return
+    if DRY_RUN:
+        print(f"    + would add {len(missing)} interfaces from templates")
+        return
+
+    for tmpl in missing:
+        nb.dcim.interfaces.create(
+            {
+                "device": device.id,
+                "name": tmpl.name,
+                "type": _comparable(tmpl.type),
+            }
+        )
+    print(f"    + added {len(missing)} interfaces from templates")
 
 
 def _assign_mgmt_ip(nb, device, cidr: str) -> None:
     """Create the mgmt IP, bind it to a 'mgmt' interface, set it primary."""
     if DRY_RUN:
-        print(f"    + would set mgmt IP {cidr} on {device.name}")
+        already = (
+            not isinstance(device, Pending)
+            and device.primary_ip4 is not None
+            and str(device.primary_ip4) == cidr
+        )
+        verb = "= mgmt IP already" if already else "+ would set mgmt IP"
+        print(f"    {verb} {cidr} on {device.name}")
         return
 
     iface = nb.dcim.interfaces.get(device_id=device.id, name="mgmt")
