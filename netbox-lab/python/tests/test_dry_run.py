@@ -15,7 +15,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "python"))
 
-from netbox_lab.util import Pending, resolve  # noqa: E402
+from netbox_lab.util import Pending, resolve
 
 
 class EmptyEndpoint:
